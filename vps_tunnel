@@ -9,6 +9,16 @@ if [ -z "$VPS_USER" ] || [ -z "$VPS_HOST" ]; then
     exit 1
 fi
 
+# Prevent idle sleep on macOS while the tunnel is running.
+# Re-execute once so the caffeinate process lasts as long as the tunnel.
+if [ -z "$VPS_TUNNEL_CAFFEINATED" ] && command -v caffeinate >/dev/null 2>&1; then
+    echo "Preventing idle sleep while the tunnel is running"
+    exec env VPS_TUNNEL_CAFFEINATED=1 caffeinate -i "$0"
+fi
+
+# Stop immediately on Ctrl+C instead of entering the reconnect delay.
+trap 'exit 130' INT TERM
+
 echo "Starting VPS tunnel to ${VPS_USER}@${VPS_HOST}"
 echo "Forwarded ports:"
 
@@ -27,21 +37,30 @@ echo "  Remote 2121 -> Local 2121 (reverse tunnel)"
 echo ""
 echo "Press Ctrl+C to stop"
 
-exec ssh -v -N \
+while true; do
+    ssh -v -N \
+        -L 8888:127.0.0.1:8888 \
+        -L 12000:127.0.0.1:12000 \
+        -L 12001:127.0.0.1:12001 \
+        -L 2223:127.0.0.1:22 \
+        -L 2224:127.0.0.1:22 \
+        -L 7000:127.0.0.1:7000 \
+        -L 7001:127.0.0.1:7001 \
+        -L 7002:127.0.0.1:7002 \
+        -L 9000:127.0.0.1:9000 \
+        -L 3002:127.0.0.1:3002 \
+        -L 25441:127.0.0.1:25441 \
+        -R 2121:127.0.0.1:2121 \
+        -o ServerAliveInterval=60 \
+        -o ServerAliveCountMax=3 \
+        -o ExitOnForwardFailure=yes \
+        "${VPS_USER}@${VPS_HOST}"
 
-    -L 8888:127.0.0.1:8888 \
-    -L 12000:127.0.0.1:12000 \
-    -L 12001:127.0.0.1:12001 \
-    -L 2223:127.0.0.1:22 \
-    -L 2224:127.0.0.1:22 \
-    -L 7000:127.0.0.1:7000 \
-    -L 7001:127.0.0.1:7001 \
-    -L 7002:127.0.0.1:7002 \
-    -L 9000:127.0.0.1:9000 \
-    -L 3002:127.0.0.1:3002 \
-    -L 25441:127.0.0.1:25441 \
-    -R 2121:127.0.0.1:2121 \
-    -o ServerAliveInterval=60 \
-    -o ServerAliveCountMax=3 \
-    -o ExitOnForwardFailure=yes \
-    "${VPS_USER}@${VPS_HOST}"
+    status=$?
+    if [ "$status" -eq 0 ]; then
+        exit 0
+    fi
+
+    echo "Tunnel disconnected (exit $status). Reconnecting in 5 seconds..."
+    sleep 5
+done
