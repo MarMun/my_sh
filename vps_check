@@ -1,0 +1,74 @@
+#!/bin/bash
+# VPS Tunnel Diagnostic - Check remote services and local forwarded ports
+
+if [ -z "$VPS_USER" ] || [ -z "$VPS_HOST" ]; then
+    echo "Error: VPS_USER and VPS_HOST must be set in your shell config (.bashrc or .zshrc)"
+    exit 1
+fi
+
+# Indexed arrays also work with the Bash 3.2 version shipped by macOS.
+ports=(8888 12000 12001 7000 7001 7002 9000 3002 25441 22)
+descriptions=(
+    "Jupyter/Web service"
+    "Custom port 12000"
+    "Custom port 12001"
+    "Custom port 7000"
+    "Custom port 7001"
+    "Custom port 7002"
+    "Custom port 9000"
+    "BTC RPC Explorer"
+    "Specter Desktop"
+    "SSH (for sshfs)"
+)
+local_ports=(8888 12000 12001 7000 7001 7002 9000 3002 25441 2223 2224)
+
+echo "Checking VPS services at ${VPS_USER}@${VPS_HOST}..."
+echo ""
+
+remote_results=$(ssh -o BatchMode=yes -o ConnectTimeout=5 \
+    "${VPS_USER}@${VPS_HOST}" \
+    "for port in ${ports[*]}; do
+        if nc -z 127.0.0.1 \"\$port\" 2>/dev/null; then
+            echo \"\$port LISTENING\"
+        else
+            echo \"\$port NOT RUNNING\"
+        fi
+    done")
+
+if [ "$?" -ne 0 ]; then
+    echo "Error: Could not connect to the VPS or check remote ports."
+    exit 1
+fi
+
+for i in "${!ports[@]}"; do
+    port=${ports[$i]}
+    status=$(printf '%s\n' "$remote_results" | sed -n "s/^$port //p")
+    printf 'Remote port %-5s (%s): %s\n' "$port" "${descriptions[$i]}" "${status:-UNKNOWN}"
+done
+
+echo ""
+echo "Checking local forwarded ports..."
+for port in "${local_ports[@]}"; do
+    echo -n "Local port $port: "
+    if command -v lsof >/dev/null 2>&1; then
+        if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+            echo "IN USE"
+        else
+            echo "available"
+        fi
+    elif command -v ss >/dev/null 2>&1; then
+        if ss -tln 2>/dev/null | grep -E "[:.]$port[[:space:]]" >/dev/null; then
+            echo "IN USE"
+        else
+            echo "available"
+        fi
+    else
+        echo "unknown (requires lsof or ss)"
+    fi
+done
+
+echo ""
+echo "Notes:"
+echo "- Local forwarded ports are expected to be IN USE while vps_tunnel is running."
+echo "- Before starting vps_tunnel, stop conflicting local services or adjust its forwarding list."
+echo "- Start any required remote services that are reported as NOT RUNNING."
