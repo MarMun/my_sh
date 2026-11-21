@@ -6,3 +6,5 @@
 
 .bashrc
 !.bashrc.example
+
+current-system-prompt.tmp
