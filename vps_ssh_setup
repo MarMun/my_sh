@@ -1,0 +1,55 @@
+#!/bin/bash
+# VPS SSH Setup - Create/install a key for passwordless VPS connections
+# Usage: vps_ssh_setup
+# The VPS password is required only while installing the public key.
+
+set -e
+
+if [ -z "$VPS_USER" ] || [ -z "$VPS_HOST" ]; then
+    echo "Error: VPS_USER and VPS_HOST must be set in your shell config (.bashrc or .zshrc)"
+    exit 1
+fi
+
+VPS_IDENTITY=${VPS_IDENTITY:-"$HOME/.ssh/id_ed25519_vps"}
+case "$VPS_IDENTITY" in
+    "~/"*) VPS_IDENTITY="$HOME/${VPS_IDENTITY#"~/"}" ;;
+esac
+
+if [ ! -f "$VPS_IDENTITY" ]; then
+    echo "Creating dedicated VPS key: $VPS_IDENTITY"
+    echo "The key has no passphrase so the tunnel can reconnect unattended."
+    mkdir -p "$(dirname "$VPS_IDENTITY")"
+    chmod 700 "$(dirname "$VPS_IDENTITY")"
+    ssh-keygen -q -t ed25519 -N "" -f "$VPS_IDENTITY" \
+        -C "vps-${VPS_USER}@${VPS_HOST}"
+fi
+
+if [ ! -f "${VPS_IDENTITY}.pub" ]; then
+    echo "Recreating missing public key: ${VPS_IDENTITY}.pub"
+    ssh-keygen -y -f "$VPS_IDENTITY" > "${VPS_IDENTITY}.pub"
+    chmod 644 "${VPS_IDENTITY}.pub"
+fi
+
+if ! command -v ssh-copy-id >/dev/null 2>&1; then
+    echo "Error: ssh-copy-id is required to install the public key."
+    exit 1
+fi
+
+echo "Installing ${VPS_IDENTITY}.pub on ${VPS_USER}@${VPS_HOST}"
+echo "Enter the VPS password one last time when prompted."
+ssh-copy-id -i "${VPS_IDENTITY}.pub" -o IdentitiesOnly=yes \
+    "${VPS_USER}@${VPS_HOST}"
+
+echo "Verifying non-interactive SSH authentication..."
+if ssh -i "$VPS_IDENTITY" \
+    -o IdentitiesOnly=yes \
+    -o BatchMode=yes \
+    -o PasswordAuthentication=no \
+    -o ConnectTimeout=10 \
+    "${VPS_USER}@${VPS_HOST}" true; then
+    echo "Success: VPS commands and tunnel reconnects can now use the key."
+else
+    echo "Error: Key authentication is not working non-interactively."
+    echo "If the key has a passphrase, load it first: ssh-add \"$VPS_IDENTITY\""
+    exit 1
+fi

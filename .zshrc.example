@@ -27,6 +27,7 @@ RPROMPT="%t"
 # -------------------
 export VPS_USER=""
 export VPS_HOST=""
+export VPS_IDENTITY="$HOME/.ssh/id_ed25519_vps"
 
 export OPENAI_API_KEY=""
 

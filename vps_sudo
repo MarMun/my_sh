@@ -13,6 +13,8 @@ if [ -z "$VPS_USER" ] || [ -z "$VPS_HOST" ]; then
     exit 1
 fi
 
+VPS_IDENTITY=${VPS_IDENTITY:-"$HOME/.ssh/id_ed25519_vps"}
+
 # ============================================
 # Main
 # ============================================
@@ -30,7 +32,7 @@ if [ $# -eq 0 ]; then
     echo ""
     echo "Current VPS: ${VPS_USER}@${VPS_HOST}"
     echo ""
-    echo "Tip: Set up SSH key auth to avoid password prompts."
+    echo "Tip: Run vps_ssh_setup once to enable passwordless SSH."
     exit 1
 fi
 
@@ -39,4 +41,5 @@ REMOTE_CMD="sudo $*"
 
 # Execute via SSH with pseudo-terminal allocation (-t)
 # Required for interactive programs like iftop, htop, etc.
-exec ssh -t "${VPS_USER}@${VPS_HOST}" "${REMOTE_CMD}"
+exec ssh -i "$VPS_IDENTITY" -o IdentitiesOnly=yes -t \
+    "${VPS_USER}@${VPS_HOST}" "${REMOTE_CMD}"

@@ -6,6 +6,8 @@ if [ -z "$VPS_USER" ] || [ -z "$VPS_HOST" ]; then
     exit 1
 fi
 
+VPS_IDENTITY=${VPS_IDENTITY:-"$HOME/.ssh/id_ed25519_vps"}
+
 # Indexed arrays also work with the Bash 3.2 version shipped by macOS.
 ports=(8888 12000 12001 7000 7001 7002 9000 3002 25441 22)
 descriptions=(
@@ -25,7 +27,8 @@ local_ports=(8888 12000 12001 7000 7001 7002 9000 3002 25441 2223 2224)
 echo "Checking VPS services at ${VPS_USER}@${VPS_HOST}..."
 echo ""
 
-remote_results=$(ssh -o BatchMode=yes -o ConnectTimeout=5 \
+remote_results=$(ssh -i "$VPS_IDENTITY" -o IdentitiesOnly=yes \
+    -o BatchMode=yes -o ConnectTimeout=5 \
     "${VPS_USER}@${VPS_HOST}" \
     "for port in ${ports[*]}; do
         if nc -z 127.0.0.1 \"\$port\" 2>/dev/null; then
